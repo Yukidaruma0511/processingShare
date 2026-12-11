@@ -1,0 +1,112 @@
+ArrayList<AutoButton> _autoButtons = new ArrayList<AutoButton>();
+boolean _prevMousePressed = false;
+
+// ▼ 引数は x, y, nextPage の3つだけ
+void drawButton(float x, float y, String nextPage) {
+  AutoButton target = null;
+  for (AutoButton b : _autoButtons) {
+    if (b.x == x && b.y == y && b.nextPage.equals(nextPage)) {
+      target = b;
+      break;
+    }
+  }
+  if (target == null) {
+    target = new AutoButton(x, y, 240, 240, nextPage);
+    _autoButtons.add(target);
+  }
+  if (mousePressed && !_prevMousePressed) {
+    target.mousePressed();
+  }
+  target.display();
+  
+  // マウスが離されたらフラグを戻す
+  if (!mousePressed) {
+    _prevMousePressed = false;
+  }
+}
+
+class AutoButton {
+  float x, y, w, h;
+  String nextPage;
+  boolean pressed = false;
+  int pressedAt = 0;
+  int transitionDelay = 1000;
+
+  AutoButton(float x, float y, float w, float h, String nextPage) {
+    this.x = x;
+    this.y = y;
+    this.w = w;
+    this.h = h;
+    this.nextPage = nextPage;
+  }
+
+  void display() {
+    boolean isHover = isMouseOver();
+    pushStyle();
+    noFill();
+    stroke(255, 0, 0);
+    strokeWeight(3);
+
+    if (pressed) {
+      ellipse(x, y, w, h);
+      
+      // ▼ ここでくるくるを実行（×マークと両方出すか、スピナーだけにするか選べます）
+      drawMark(x, y, min(w, h) * 0.28);
+      drawLoadingSpinnerShort(1420, 980);
+
+      if (millis() - pressedAt >= transitionDelay) {
+        gameState = nextPage; // 指定された転送先で gameState を直接上書き
+        pressed = false;
+      }
+    } else if (isHover) {
+      fill(255, 0, 0, 45);
+      ellipse(x, y, w, h);
+    } else {
+      noFill();
+      ellipse(x, y, w, h);
+    }
+    popStyle();
+  }
+
+  void mousePressed() {
+    if (!pressed && isMouseOver()) {
+      pressed = true;
+      pressedAt = millis();
+      _prevMousePressed = true;
+    }
+  }
+
+  boolean isMouseOver() {
+    return dist(mouseX, mouseY, x, y) <= min(w, h) / 2;
+  }
+
+  void drawMark(float cx, float cy, float size) {
+    pushStyle();
+    stroke(255, 0, 0);
+    strokeWeight(max(3, size * 0.12));
+    strokeCap(ROUND);
+    line(cx - size * 0.35, cy - size * 0.35, cx + size * 0.35, cy + size * 0.35);
+    line(cx + size * 0.35, cy - size * 0.35, cx - size * 0.35, cy + size * 0.35);
+    popStyle();
+  }
+}
+
+void drawLoadingSpinnerShort(float x, float y) {
+  pushStyle();
+  pushMatrix();
+  translate(x, y);
+  rotate(frameCount * 0.24);
+  int dotCount = 12;
+  noStroke();
+  for (int i = 0; i < dotCount; i++) {
+    float angle = TWO_PI / dotCount * i;
+    float dx = cos(angle) * SPINNER_R;
+    float dy = sin(angle) * SPINNER_R;
+    float alpha = map(i, 0, dotCount - 1, 40, 255);
+    float dotSize = map(i, 0, dotCount - 1, 4, 9);
+    fill(100, alpha);
+    ellipse(dx, dy, dotSize, dotSize);
+  }
+  popMatrix();
+  popStyle();
+}

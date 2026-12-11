@@ -1,0 +1,183 @@
+// --- SELECTタブに丸ごと貼り付け ---
+ArrayList<FloatingItem> items = new ArrayList<FloatingItem>();
+PImage[] charaImgs = new PImage[3]; // chara1〜3を入れる配列
+boolean isSelectInit = false;
+
+// 間隔・スピード・角度・大きさの設定
+float stepX = 300;        // 横の間隔（px）
+float stepY = 300;        // 縦の間隔（px）
+float moveSpeedX = 0.4;   // 横の移動スピード
+float moveSpeedY = -0.6;  // 縦の移動スピード
+float itemAngle = 15;     // 傾き角度（度）
+float itemScale = 1.8;    // ★全体の大きさ倍率
+float totalW, totalH;     // ループ用の全体サイズ
+
+void SELECT() {
+  if (!isSelectInit) {
+    // ★ chara1.png 〜 chara3.png をまとめて読み込み
+    for (int i = 0; i < 3; i++) {
+      charaImgs[i] = loadImage("chara" + (i + 1) + ".png");
+    }
+    
+    int cols = ceil(width / stepX) + 2;
+    int rows = ceil(height / stepY) + 2;
+    totalW = cols * stepX;
+    totalH = rows * stepY;
+
+    int count = 0;
+    for (int r = 0; r < rows; r++) {
+      for (int c = 0; c < cols; c++) {
+        float offsetX = (r % 2 == 1) ? stepX * 0.5 : 0;
+        float x = c * stepX + offsetX - stepX;
+        float y = r * stepY - stepY;
+
+        // 20個に3個はキャラクターにする（count % 20 == 3 だと1個だったので修正）
+        boolean isChara = (count % 23 == 3 );
+        items.add(new FloatingItem(x, y, isChara));
+        count++;
+      }
+    }
+    isSelectInit = true;
+  }
+
+  // 1. 背景の描画
+  background(225, 245, 248);
+  for (FloatingItem item : items) {
+    item.update();
+    item.display();
+  }
+
+  // 2. ステージセレクトのUI（タイトル）
+  fill(0);
+  textAlign(CENTER, CENTER);
+  textSize(80);
+  text("ステージセレクト", width / 2, 100);
+  
+  // 3. 「！」型のステージ選択UIを3つ並べる
+  float w = 250;     // 横幅
+  float gap = 375;   // 左右のズレ幅（左端が width/2 - 500 になる値）
+  
+  for (int i = 0; i < 3; i++) {
+    // i=0 で width/2 - 500、i=1 で画面中央、i=2 で右側になる
+    float x = (width / 2 - w / 2) + (i - 1) * gap;
+    
+    // --- 上の棒部分 ---
+    fill(255, 255, 255, 150);
+    stroke(0);
+    strokeWeight(2);
+    rect(x, 200, w, 500, 100);
+    
+    fill(0);
+    textSize(40);
+    text("上司", x + w / 2, 250);
+    
+    // ★高さを基準（380）にして、幅を自動計算する
+    imageMode(CENTER);
+    float imgH = 380; // 3人とも高さを380に統一（枠に綺麗に収まるサイズ）
+    float imgW = (charaImgs[i].height > 0) ? charaImgs[i].width * (imgH / charaImgs[i].height) : 0;
+    image(charaImgs[i], x + w / 2, 490, imgW, imgH);
+    imageMode(CORNER);
+
+    
+    // --- 下の「・」部分（スタートボタン） ---
+    // マウスが「・」の上にあるか判定
+    boolean isHover = (mouseX >= x && mouseX <= x + w && mouseY >= 710 && mouseY <= 710 + 250);
+    
+    if (isHover) {
+      fill(255, 230, 230, 220); // マウスを乗せると少し色づく
+    } else {
+      fill(255, 255, 255, 150); // 通常時（指定の半透明白）
+    }
+    stroke(0);
+    strokeWeight(2);
+    circle(x+125, 840, w);
+    
+    // 「・」の中の文字
+    fill(0);
+    textSize(35);
+    text("START", x + w / 2, 710 + 125);
+    
+    // --- 「・」を押したときの処理 ---
+    if (isHover && mousePressed) {
+      
+      // ★ここにステージ開始・画面切り替えの処理を書く（例）
+      // stage = i + 1;
+      // scene = 2;
+    }
+  }
+
+  // 4. クリックエフェクト（一番手前に表示）
+  drawClickEffects();
+}
+
+class FloatingItem {
+  float x, y;
+  boolean isCharacter;
+  PImage myChara; // ★このアイテム専用のランダム画像
+
+  FloatingItem(float x, float y, boolean isCharacter) {
+    this.x = x;
+    this.y = y;
+    this.isCharacter = isCharacter;
+    
+    // キャラクター枠なら、chara1〜3の中からランダムに1枚割り当てる
+    if (isCharacter) {
+      int randIdx = int(random(charaImgs.length));
+      this.myChara = charaImgs[randIdx];
+    }
+  }
+
+  void update() {
+    x += moveSpeedX;
+    y += moveSpeedY;
+
+    if (x > width + stepX) {
+      x -= totalW;
+    } else if (x < -stepX) {
+      x += totalW;
+    }
+
+    if (y < -stepY) {
+      y += totalH;
+    } else if (y > height + stepY) {
+      y -= totalH;
+    }
+  }
+
+  void display() {
+    pushStyle();
+    pushMatrix();
+    translate(x, y);
+    rotate(radians(itemAngle));
+    scale(itemScale);
+
+    if (isCharacter) {
+      if (myChara != null) {
+        // ★ランダムに選ばれた画像を表示
+        tint(255, 170); // 半透明にして背景に馴染ませる（濃くしたい場合は255）
+        imageMode(CENTER);
+        // 元の画像の縦横比を保ったまま高さを100にする計算
+        float autoW = myChara.width * (100.0 / myChara.height);
+        image(myChara, 0, 0, autoW, 100);
+        noTint();
+      } else {
+        // 画像が見つからない時の仮キャラクター
+        noStroke();
+        fill(120, 130, 140, 130);
+        ellipse(0, -28, 22, 22);
+        rectMode(CENTER);
+        rect(0, 5, 24, 40, 5);
+        rect(-6, 35, 9, 25);
+        rect(6, 35, 9, 25);
+      }
+    } else {
+      // 「！」マーク
+      noStroke();
+      fill(175, 200, 205, 150);
+      quad(-7, -35, 7, -35, 5, 8, -5, 8);
+      ellipse(0, 24, 13, 13);
+    }
+    popMatrix();
+    popStyle();
+  }
+}

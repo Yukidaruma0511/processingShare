@@ -1,0 +1,45 @@
+// 画像はここに一覧をまとめ、setup()から一度だけ読み込む
+final int IMG_LOGO = 0;
+final int IMG_CHARA_1 = 1;
+final int IMG_CHARA_2 = 2;
+final int IMG_CHARA_3 = 3;
+final int IMG_JOSHI = 4;
+final int IMG_DOGEZA = 5;
+final int IMG_SHAKE = 6;
+final int IMG_CLEAR2 = 7;
+final int IMG_GAMEOVER2 = 8;
+final int IMG_CLEAR3 = 9;
+final int IMG_GAMEOVER3 = 10;
+final int IMG_FACE1 = 11;
+final int IMG_FACE2 = 12;
+final int IMG_FACE3 = 13;
+final int IMG_FACE4 = 14;
+
+String[] IMAGE_FILES = {
+  "logo.png",
+  "chara1.png",
+  "chara2.png",
+  "chara3.png",
+  "Joshi.png",
+  "GAMEOVER1.png",
+  "CLEAR1.png",
+  "CLEAR2.png",
+  "GAMEOVER2.png",
+  "CLEAR3.png",
+  "GAMEOVER3.png",
+  "face1.png",
+  "face2.png",
+  "face3.png",
+  "face4.png"
+};
+
+PImage[] images = new PImage[IMAGE_FILES.length];
+
+void loadAllImages() {
+  for (int i = 0; i < IMAGE_FILES.length; i++) {
+    images[i] = loadImage(IMAGE_FILES[i]);
+    if (images[i] == null) {
+      println("画像を読み込めませんでした: " + IMAGE_FILES[i]);
+    }
+  }
+}

@@ -1,0 +1,7 @@
+void GAME1() {
+
+  background(220);
+  
+  text("げーむだにょーん",width/2,height/2);
+  
+}

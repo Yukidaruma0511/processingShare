@@ -1,0 +1,608 @@
+// GAME1：赤い送信ラインへ上がっていく返信を読み、マルハラにハンコを押す
+
+final int GAME1_LINE_Y = 170;
+final int GAME1_START_LIVES = 3;
+final int GAME1_BUBBLE_HEIGHT = 90;
+final int GAME1_BUBBLE_FONT_SIZE = 34;
+final int GAME1_BUBBLE_PADDING = 28;
+final int GAME1_STAMP_HIT_RADIUS = 64;
+final int GAME1_STAMP_HOLD = 22;
+final int GAME1_SPAWN_GAP = 180;
+final int GAME1_PHASE_PAUSE_MS = 1000;
+final int GAME1_FEVER_COMBO = 8;
+final int GAME1_INCOMING_TYPE_MS = 1200;
+
+// 1フェーズにつき、相手のメッセージ1件と返信3〜5件
+Game1PhaseData[] game1Phases = {
+  new Game1PhaseData("明日の発表、ちょっと不安だな",
+    new Game1ReplyData[] {
+      new Game1ReplyData("一緒に練習しよう", true), //trueなら！を押さないといけない、falseなら押してはいけない
+      new Game1ReplyData("大丈夫。資料も完璧です", true),
+      new Game1ReplyData("前より声が出てたよ", true),
+      new Game1ReplyData("終わったらごほうびに何か食べよう", true)
+    }
+  ),
+  new Game1PhaseData("昨日の写真、送ってもらえる？",
+    new Game1ReplyData[] {
+      new Game1ReplyData("もちろん、あとで送るね", true),
+      new Game1ReplyData("いいですよ", true),
+      new Game1ReplyData("この写真で合ってる", true)
+    }
+  ),
+  new Game1PhaseData("明日、何時に駅集合だっけ？",
+    new Game1ReplyData[] {
+      new Game1ReplyData("8時半だよ", true),
+      new Game1ReplyData("8時半。遅れないで", true),
+      new Game1ReplyData("改札前で待ち合わせよう", true),
+      new Game1ReplyData("地図も送っておくね", true),
+      new Game1ReplyData("了解", true)
+    }
+  ),
+  new Game1PhaseData("課題、どこまで進んだ？",
+    new Game1ReplyData[] {
+      new Game1ReplyData("あと少し！今日中に終わりそう", true),
+      new Game1ReplyData("終わりました", true),
+      new Game1ReplyData("そっちはどんな感じ", true)
+    }
+  ),
+  new Game1PhaseData("週末の予定、決まった？",
+    new Game1ReplyData[] {
+      new Game1ReplyData("土曜日なら空いてるよ", true),
+      new Game1ReplyData("まだ決めてない", true),
+      new Game1ReplyData("決まりました", true),
+      new Game1ReplyData("行きたい場所ある", true)
+    }
+  ),
+  new Game1PhaseData("今日は相談に乗ってくれてありがとう！",
+    new Game1ReplyData[] {
+      new Game1ReplyData("こちらこそ、話せてよかった", true),
+      new Game1ReplyData("うん", true),
+      new Game1ReplyData("またいつでも話してね", true),
+      new Game1ReplyData("少しでも役に立てたならよかった", true)
+    }
+  )
+};
+
+ArrayList<Game1Bubble> game1Bubbles = new ArrayList<Game1Bubble>();
+int game1PhaseIndex = 0;
+int game1NextReplyIndex = 0;
+int game1Lives = GAME1_START_LIVES;
+int game1Score = 0;
+int game1Combo = 0;
+int game1Stamps = 0;
+int game1Passes = 0;
+int game1SpawnCooldown = 0;
+int game1PhaseClearAt = 0;
+int game1IncomingStartedAt = 0;
+int game1NoticeUntil = 0;
+float game1Shake = 0;
+boolean game1Started = false;
+boolean game1GameOver = false;
+boolean game1GameClear = false;
+boolean game1Paused = false;
+boolean game1NoticeGood = true;
+String game1Notice = "";
+String game1LastMiss = "";
+
+class Game1ReplyData {
+  String body;
+  boolean isMaruhara;
+
+  Game1ReplyData(String body, boolean isMaruhara) {
+    this.body = body;
+    this.isMaruhara = isMaruhara;
+  }
+}
+
+class Game1PhaseData {
+  String incomingText;
+  Game1ReplyData[] replies;
+
+  Game1PhaseData(String incomingText, Game1ReplyData[] replies) {
+    this.incomingText = incomingText;
+    this.replies = replies;
+  }
+}
+
+class Game1Bubble {
+  Game1ReplyData data;
+  float x, y, w, vx;
+  int stampFrames = 0;
+  int flyDirection = 1;
+  boolean stamped = false;
+  boolean judged = false;
+  boolean bad = false;
+
+  Game1Bubble(Game1ReplyData data) {
+    this.data = data;
+    textSize(GAME1_BUBBLE_FONT_SIZE);
+    w = textWidth(data.body) + GAME1_BUBBLE_FONT_SIZE
+      + GAME1_BUBBLE_PADDING * 2;
+    x = random(35, width - w - 35);
+    y = height + 10;
+    flyDirection = x + w / 2 < width / 2 ? -1 : 1;
+  }
+
+  float maruX() {
+    textSize(GAME1_BUBBLE_FONT_SIZE);
+    return x + GAME1_BUBBLE_PADDING + textWidth(data.body)
+      + GAME1_BUBBLE_FONT_SIZE * 0.5;
+  }
+
+  float maruY() {
+    return y + GAME1_BUBBLE_HEIGHT / 2;
+  }
+
+  void update(float speed) {
+    y -= speed;
+
+    if (stamped) {
+      stampFrames++;
+      if (!bad && stampFrames > GAME1_STAMP_HOLD) {
+        vx = vx * 1.15 + flyDirection * 0.6;
+        x += vx;
+      }
+    }
+  }
+
+  void display() {
+    float shakeX = bad && stampFrames < 20 ? random(-3, 3) : 0;
+    float bubbleY = y;
+
+    pushStyle();
+    stroke(bad ? color(210, 40, 40) : color(60, 45, 50));
+    strokeWeight(stamped ? 3 : 2);
+    if (stamped) {
+      fill(bad ? color(255, 205, 205) : color(255, 246, 185));
+    } else {
+      fill(255);
+    }
+    rect(x + shakeX, bubbleY, w, GAME1_BUBBLE_HEIGHT, 18);
+    triangle(x + w - 34 + shakeX, bubbleY + GAME1_BUBBLE_HEIGHT,
+             x + w - 18 + shakeX, bubbleY + GAME1_BUBBLE_HEIGHT,
+             x + w - 24 + shakeX, bubbleY + GAME1_BUBBLE_HEIGHT + 12);
+
+    fill(50);
+    textAlign(LEFT, CENTER);
+    textSize(GAME1_BUBBLE_FONT_SIZE);
+    text(data.body, x + GAME1_BUBBLE_PADDING + shakeX,
+         bubbleY + GAME1_BUBBLE_HEIGHT / 2);
+
+    float periodX = x + GAME1_BUBBLE_PADDING + textWidth(data.body);
+    float markX = periodX + GAME1_BUBBLE_FONT_SIZE * 0.5 + shakeX;
+    float markY = bubbleY + GAME1_BUBBLE_HEIGHT / 2;
+
+    if (stamped) {
+      float scale = 1 + max(0, 10 - stampFrames) * 0.15;
+      pushMatrix();
+      translate(markX, markY);
+      scale(scale);
+      stroke(bad ? color(210, 40, 40) : STAMP_COLOR);
+      strokeWeight(3);
+      noFill();
+      ellipse(0, 0, 60, 60);
+      noStroke();
+      fill(bad ? color(210, 40, 40) : STAMP_COLOR);
+      textAlign(CENTER, CENTER);
+      textSize(40);
+      text("！", 0, -3);
+      popMatrix();
+
+    } else {
+      fill(STAMP_COLOR);
+      textAlign(LEFT, CENTER);
+      textSize(GAME1_BUBBLE_FONT_SIZE);
+      text("。", periodX + shakeX, markY);
+
+      if (!judged && y > GAME1_LINE_Y
+          && dist(mouseX, mouseY, markX, markY) < GAME1_STAMP_HIT_RADIUS) {
+        noFill();
+        stroke(STAMP_HOVER_COLOR);
+        strokeWeight(3);
+        float radius = 72 + sin(frameCount * 0.3) * 5;
+        ellipse(markX, markY, radius, radius);
+      }
+    }
+    popStyle();
+  }
+}
+
+void GAME1() {
+  if (!game1Started) {
+    startGame1();
+  }
+
+  drawGame1Background();
+  drawGame1Header();
+
+  if (game1GameOver || game1GameClear) {
+    drawGame1Result();
+    return;
+  }
+
+  Game1PhaseData phase = game1Phases[game1PhaseIndex];
+  drawGame1IncomingMessage(phase.incomingText);
+  drawGame1SendLine();
+
+  if (game1Paused) {
+    drawGame1BubblesWithoutMoving();
+    drawGame1PauseOverlay();
+    return;
+  }
+
+  float speed = 1.5 + game1PhaseIndex * 0.12;
+  int spawnInterval = max(34, int(GAME1_SPAWN_GAP / speed));
+
+  if (game1NextReplyIndex < phase.replies.length) {
+    if (game1SpawnCooldown <= 0) {
+      game1Bubbles.add(new Game1Bubble(phase.replies[game1NextReplyIndex]));
+      game1NextReplyIndex++;
+      game1SpawnCooldown = spawnInterval;
+    } else {
+      game1SpawnCooldown--;
+    }
+  }
+
+  clip(0, GAME1_LINE_Y, width, height - GAME1_LINE_Y);
+  pushMatrix();
+  if (game1Shake > 0) {
+    translate(random(-game1Shake, game1Shake), random(-game1Shake, game1Shake));
+    game1Shake *= 0.85;
+  }
+  for (int i = game1Bubbles.size() - 1; i >= 0; i--) {
+    Game1Bubble bubble = game1Bubbles.get(i);
+    bubble.update(speed);
+
+    if (!bubble.judged && bubble.y <= GAME1_LINE_Y) {
+      bubble.judged = true;
+      if (bubble.data.isMaruhara) {
+        missGame1("マルハラ発生…「" + bubble.data.body + "。」");
+      } else {
+        game1Passes++;
+        game1Score += 300;
+        showGame1Notice("見切り！ +300", true);
+      }
+    }
+
+    bubble.display();
+    if (bubble.y < -GAME1_BUBBLE_HEIGHT - 20
+        || bubble.x < -bubble.w || bubble.x > width) {
+      game1Bubbles.remove(i);
+    }
+  }
+  popMatrix();
+  noClip();
+
+  if (game1Lives <= 0) {
+    game1GameOver = true;
+  }
+
+  drawGame1Notice();
+  drawClickEffects();
+
+  if (game1NextReplyIndex >= phase.replies.length && game1Bubbles.isEmpty()) {
+    if (game1PhaseClearAt == 0) {
+      game1PhaseClearAt = millis();
+    }
+    fill(40, 140, 90);
+    textAlign(CENTER, CENTER);
+    textSize(30);
+    text("フェーズクリア！", width / 2, 205);
+
+    if (millis() - game1PhaseClearAt >= GAME1_PHASE_PAUSE_MS) {
+      game1PhaseIndex++;
+      if (game1PhaseIndex >= game1Phases.length) {
+        game1GameClear = true;
+      } else {
+        startNextGame1Phase();
+      }
+    }
+  }
+
+  if (game1GameOver || game1GameClear) {
+    drawGame1Result();
+  }
+}
+
+void startGame1() {
+  game1PhaseIndex = 0;
+  game1Lives = GAME1_START_LIVES;
+  game1Score = 0;
+  game1Combo = 0;
+  game1Stamps = 0;
+  game1Passes = 0;
+  game1GameOver = false;
+  game1GameClear = false;
+  game1Paused = false;
+  game1Started = true;
+  game1LastMiss = "";
+  game1Notice = "";
+  game1NoticeUntil = 0;
+  game1Shake = 0;
+  game1Bubbles.clear();
+  rings.clear();
+  sparks.clear();
+  resetGame1Phase();
+}
+
+void startNextGame1Phase() {
+  game1PhaseClearAt = 0;
+  game1Bubbles.clear();
+  resetGame1Phase();
+}
+
+void resetGame1Phase() {
+  game1NextReplyIndex = 0;
+  game1SpawnCooldown = 0;
+  game1PhaseClearAt = 0;
+  game1IncomingStartedAt = millis();
+}
+
+void drawGame1Background() {
+  textSize(24);
+  background(247, 248, 249);
+
+  // 画面下の淡いテーブル色で、チャット画面の明るさを保つ
+  noStroke();
+  fill(232, 237, 240, 150);
+  quad(0, height - 220, width, height - 260,
+       width, height, 0, height);
+}
+
+void drawGame1Header() {
+  noStroke();
+  fill(255);
+  rect(0, 0, width, 66);
+  stroke(195);
+  strokeWeight(2);
+  line(0, 66, width, 66);
+
+  drawGame1SimpleFace(50, 33);
+  fill(0);
+  textAlign(CENTER, CENTER);
+  textSize(27);
+  text("フェーズ：" + min(game1PhaseIndex + 1, game1Phases.length)
+       + "/" + game1Phases.length,
+       width / 2, 34);
+
+  textAlign(LEFT, CENTER);
+  textSize(17);
+  text("SCORE " + game1Score, 105, 22);
+  text(game1Combo + " コンボ", 105, 47);
+  if (game1Combo >= GAME1_FEVER_COMBO) {
+    fill(230, 60, 100);
+    text("FEVER！", 220, 47);
+  }
+
+  for (int i = 0; i < GAME1_START_LIVES; i++) {
+    drawGame1Heart(width - 335 + i * 38, 34, i < game1Lives);
+  }
+
+  if (charaImgs != null && charaImgs.length > 0) {
+    int imageIndex = constrain(explain, 0, charaImgs.length - 1);
+    if (charaImgs[imageIndex] != null) {
+      pushStyle();
+      imageMode(CENTER);
+      image(charaImgs[imageIndex], width - 45, 33, 48, 58);
+      popStyle();
+    }
+  }
+}
+
+void drawGame1IncomingMessage(String message) {
+  float x = 50;
+  float y = 80;
+  float bubbleH = 64;
+  textSize(34);
+
+  int elapsed = millis() - game1IncomingStartedAt;
+  String visibleMessage = message;
+  if (elapsed < GAME1_INCOMING_TYPE_MS) {
+    int visibleChars = int(map(elapsed, 0, GAME1_INCOMING_TYPE_MS,
+                               1, message.length()));
+    visibleChars = constrain(visibleChars, 1, message.length());
+    visibleMessage = message.substring(0, visibleChars);
+  }
+  float bubbleW = min(width - 100,
+                      max(700, textWidth(visibleMessage) + 70));
+
+  noStroke();
+  fill(177, 242, 165);
+  rect(x, y, bubbleW, bubbleH, 16);
+  triangle(x + 20, y, x + 44, y, x + 30, y - 16);
+
+  fill(0);
+  textAlign(LEFT, CENTER);
+  textSize(34);
+  text(visibleMessage, x + 22, y + bubbleH / 2);
+}
+
+void drawGame1SendLine() {
+  stroke(STAMP_COLOR);
+  strokeWeight(3);
+  strokeCap(SQUARE);
+
+  float dashLength = 11;
+  float gap = 9;
+  for (float x = 22; x < width - 22; x += dashLength + gap) {
+    line(x, GAME1_LINE_Y, min(x + dashLength, width - 22), GAME1_LINE_Y);
+  }
+}
+
+void drawGame1BubblesWithoutMoving() {
+  clip(0, GAME1_LINE_Y, width, height - GAME1_LINE_Y);
+  for (Game1Bubble bubble : game1Bubbles) {
+    bubble.display();
+  }
+  noClip();
+}
+
+void missGame1(String reason) {
+  game1Lives--;
+  game1Combo = 0;
+  game1LastMiss = reason;
+  game1Shake = 8;
+  game1NoticeGood = false;
+  showGame1Notice(reason, false);
+}
+
+void showGame1Notice(String message, boolean good) {
+  game1Notice = message;
+  game1NoticeGood = good;
+  game1NoticeUntil = millis() + 1200;
+}
+
+void drawGame1Notice() {
+  if (millis() >= game1NoticeUntil || game1Notice.length() == 0) {
+    return;
+  }
+
+  noStroke();
+  fill(game1NoticeGood ? color(40, 140, 90, 225) : color(200, 40, 50, 225));
+  rect(300, 178, width - 600, 38, 18);
+  fill(255);
+  textAlign(CENTER, CENTER);
+  textSize(18);
+  text(game1Notice, width / 2, 197);
+}
+
+void drawGame1Result() {
+  noStroke();
+  fill(255, 242);
+  rect(250, 275, width - 500, 390, 24);
+
+  fill(game1GameClear ? color(35, 130, 85) : color(205, 45, 55));
+  textAlign(CENTER, CENTER);
+  textSize(48);
+  text(game1GameClear ? "会話クリア！" : "ゲームオーバー", width / 2, 360);
+
+  fill(0);
+  textSize(28);
+  text("SCORE " + game1Score, width / 2, 435);
+  textSize(21);
+  text("押印 " + game1Stamps + " 回　／　見切り " + game1Passes + " 回",
+       width / 2, 490);
+  if (!game1GameClear && game1LastMiss.length() > 0) {
+    textSize(18);
+    text("最後のミス：" + game1LastMiss, width / 2, 530);
+  }
+  textSize(20);
+  text("クリックでSELECTへ　／　Rキーでもう一度", width / 2, 590);
+}
+
+void drawGame1PauseOverlay() {
+  noStroke();
+  fill(0, 130);
+  rect(0, 0, width, height);
+  fill(255);
+  textAlign(CENTER, CENTER);
+  textSize(48);
+  text("一時停止", width / 2, height / 2 - 25);
+  textSize(22);
+  text("Pキーで再開", width / 2, height / 2 + 30);
+}
+
+void drawGame1SimpleFace(float cx, float cy) {
+  pushStyle();
+  noStroke();
+  fill(245, 215, 185);
+  ellipse(cx, cy, 40, 44);
+  fill(50);
+  ellipse(cx - 7, cy - 2, 3, 4);
+  ellipse(cx + 7, cy - 2, 3, 4);
+  noFill();
+  stroke(90, 45, 45);
+  strokeWeight(2);
+  arc(cx, cy + 7, 12, 7, 0, PI);
+  popStyle();
+}
+
+void drawGame1Heart(float cx, float cy, boolean filled) {
+  pushStyle();
+  if (filled) {
+    fill(230, 70, 90);
+    noStroke();
+  } else {
+    noFill();
+    stroke(190);
+    strokeWeight(2);
+  }
+  beginShape();
+  vertex(cx, cy + 11);
+  bezierVertex(cx - 24, cy - 3, cx - 15, cy - 20, cx, cy - 8);
+  bezierVertex(cx + 15, cy - 20, cx + 24, cy - 3, cx, cy + 11);
+  endShape(CLOSE);
+  popStyle();
+}
+
+void game1StampAt(float x, float y) {
+  int bestIndex = -1;
+  float closestDistance = GAME1_STAMP_HIT_RADIUS;
+
+  for (int i = 0; i < game1Bubbles.size(); i++) {
+    Game1Bubble bubble = game1Bubbles.get(i);
+    if (bubble.judged || bubble.y <= GAME1_LINE_Y) continue;
+
+    float distance = dist(x, y, bubble.maruX(), bubble.maruY());
+    if (distance < closestDistance) {
+      closestDistance = distance;
+      bestIndex = i;
+    }
+  }
+
+  if (bestIndex < 0) {
+    return;
+  }
+
+  Game1Bubble target = game1Bubbles.get(bestIndex);
+  target.judged = true;
+  target.stamped = true;
+  target.stampFrames = 0;
+  target.flyDirection = target.x + target.w / 2 < width / 2 ? -1 : 1;
+  spawnClickEffect(target.maruX(), target.maruY(), false);
+
+  if (target.data.isMaruhara) {
+    game1Combo++;
+    game1Stamps++;
+    int gain = (100 + min(game1Combo - 1, 20) * 30)
+      * (game1Combo >= GAME1_FEVER_COMBO ? 2 : 1);
+    game1Score += gain;
+    game1NoticeGood = true;
+    showGame1Notice("ナイス判断！ +" + gain, true);
+
+    if (game1Combo == GAME1_FEVER_COMBO) {
+      showGame1Notice("FEVER！！ 得点2倍", true);
+    }
+    if (game1Combo % 15 == 0 && game1Lives < GAME1_START_LIVES) {
+      game1Lives++;
+    }
+  } else {
+    target.bad = true;
+    missGame1("その返信は「。」のままが自然");
+  }
+}
+
+void game1MousePressed() {
+  if (game1Paused) return;
+
+  if (game1GameOver || game1GameClear) {
+    game1Started = false;
+    gameState = "SELECT";
+    return;
+  }
+
+  game1StampAt(mouseX, mouseY);
+}
+
+void keyPressed() {
+  if (!gameState.equals("GAME1")) return;
+
+  if (key == 'p' || key == 'P') {
+    game1Paused = !game1Paused;
+  } else if (key == 'r' || key == 'R') {
+    game1Started = false;
+    startGame1();
+  } else if (key == ' ') {
+    game1StampAt(mouseX, mouseY);
+  }
+}
